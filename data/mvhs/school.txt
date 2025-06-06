@@ -10,6 +10,7 @@ Period 7
 # these are periods with names that users should NOT
 # be able to customize
 # by deafult: Free, Brunch, Break, Lunch, and Passing are non-periods
+
 * non-periods
 Tutorial
 Period 2A
@@ -19,13 +20,15 @@ Junior Math Testing
 Junior Math and Senior Science Testing
 PSAT/SAT Testing
 
+
 * schedule weekend "Weekend"
+
 
 * schedule schedule-a "Schedule A"
 8:30 Period 1
 9:20 Free
 9:27 Period 2
-10:17 Brunch # comment test
+10:17 Brunch
 10:25 Free
 10:32 Period 3
 11:22 Free
@@ -39,6 +42,7 @@ PSAT/SAT Testing
 14:55 Period 7
 15:45 Free
 
+
 * schedule schedule-b "Schedule B"
 8:30 Period 1
 10:00 Brunch
@@ -50,6 +54,7 @@ PSAT/SAT Testing
 14:02 Free
 14:09 Period 7
 15:39 Free
+
 
 * schedule schedule-c "Schedule C"
 8:30 Period 2
@@ -63,6 +68,7 @@ PSAT/SAT Testing
 13:32 Period 6
 15:02 Free
 
+
 * schedule schedule-d "Schedule D (Early Release)"
 8:30 Period 1
 9:30 Free
@@ -74,6 +80,7 @@ PSAT/SAT Testing
 11:59 Period 7
 12:59 Free
 
+
 * schedule schedule-e "Schedule E (Early Release)"
 8:30 Period 2
 9:30 Free
@@ -84,6 +91,7 @@ PSAT/SAT Testing
 11:35 Free
 11:42 Period 6
 12:42 Free
+
 
 * schedule schedule-g "Schedule G (Rally)"
 8:30 Period 1
@@ -105,6 +113,7 @@ PSAT/SAT Testing
 15:03 Period 7
 15:46 Free
 
+
 * schedule schedule-h "Schedule H (Late Start)"
 10:30 Period 1
 11:30 Free
@@ -115,6 +124,7 @@ PSAT/SAT Testing
 14:19 Free
 14:26 Period 7
 15:26 Free
+
 
 * schedule schedule-i "Schedule I (Late Start)"
 10:30 Period 2
@@ -127,6 +137,7 @@ PSAT/SAT Testing
 14:09 Period 6
 15:09 Free
 
+
 * schedule finals-day-1 "Finals (Day 1)"
 8:30 Period 1
 10:30 Break
@@ -137,12 +148,14 @@ PSAT/SAT Testing
 13:37 Period 7
 15:37 Free
 
+
 * schedule finals-day-2 "Finals (Day 2)"
 8:30 Period 2
 10:30 Break
 10:43 Free
 10:50 Period 5
 12:50 Free
+
 
 * schedule finals-day-3 "Finals (Day 3)"
 8:30 Period 3
@@ -151,9 +164,14 @@ PSAT/SAT Testing
 10:50 Period 4
 12:50 Free
 
+
 * schedule sat-oct-2024 "PSAT/SAT Testing"
 8:30 PSAT/SAT Testing
 12:30 Free
+
+
+
+#Unsure about SBAC and SAT Schedule Yet, Not Updated
 
 * schedule sbac-2025-tues "Tuesday SBAC Testing"
 8:40 Junior ELA Testing
@@ -168,6 +186,7 @@ PSAT/SAT Testing
 14:26 Period 7
 15:16 Free
 
+
 * schedule sbac-2025-wed "Wednesday SBAC Testing"
 8:40 Junior ELA Testing
 10:40 Free
@@ -178,6 +197,7 @@ PSAT/SAT Testing
 13:22 Free
 13:29 Period 6
 14:19 Free
+
 
 * schedule sbac-2025-thurs "Thursday SBAC Testing"
 8:40 Junior Math and Senior Science Testing
@@ -191,6 +211,7 @@ PSAT/SAT Testing
 14:19 Free
 14:26 Period 7
 15:16 Free
+
 
 * schedule sbac-2025-fri "Friday SBAC Testing"
 8:40 Junior Math Testing
