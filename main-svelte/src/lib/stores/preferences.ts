@@ -1,28 +1,5 @@
 import { writable } from 'svelte/store';
-
-export interface Theme {
-	n: string; // Theme name
-	b: string; // Background gradient
-	c: string; // Progress bar color
-	t: string; // Text color
-}
-
-export interface GoogleAccount {
-	first_name: string;
-	last_name: string;
-	profile_pic: string;
-	email: string;
-}
-
-export interface Preferences {
-	theme: Theme;
-	screenWidth: number;
-	screenHeight: number;
-	googleAccount?: GoogleAccount;
-	periodNames?: Record<string, string>;
-	school?: string;
-	rooms?: Record<string, { type: string; url: string }>;
-}
+import type { Theme, GoogleAccount, Preferences } from '../types';
 
 const defaultPreferences: Preferences = {
 	theme: {

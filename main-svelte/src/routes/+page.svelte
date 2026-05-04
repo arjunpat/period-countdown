@@ -8,43 +8,56 @@
 	import GoogleSignin from '$lib/components/GoogleSignin.svelte';
 	import SettingsButton from '$lib/components/SettingsButton.svelte';
 	import { preferences, updateScreenDimensions, setGoogleAccount, clearAuth } from '$lib/stores/preferences';
+	import { timing, init as initTiming, initTimer, setSchoolId } from '$lib/stores/timing';
 	import { onMount } from 'svelte';
 	import { checkAuthStatus } from '$lib/services/auth';
+	import { greeting } from '$lib/utils';
 
 	const theme = $derived($preferences.theme);
 	
 	let preloaderRef: Preloader;
 
-	// Handle window resize events
 	function handleResize() {
 		updateScreenDimensions(window.innerWidth, window.innerHeight);
 	}
 
 	onMount(async () => {
-		// Set initial dimensions
 		updateScreenDimensions(window.innerWidth, window.innerHeight);
 
-		// Add resize event listener
 		window.addEventListener('resize', handleResize);
 
-		// Check authentication status
+		initTiming('mvhs');
+
 		try {
 			const authResult = await checkAuthStatus();
 			
 			if (authResult.success) {
 				setGoogleAccount(authResult.data);
+				
+				if (authResult.data.school) {
+					await setSchoolId(authResult.data.school);
+					await initTimer();
+				}
 			} else {
 				clearAuth();
+				await initTimer();
 			}
 		} catch (error) {
 			console.error('Authentication check failed:', error);
 			clearAuth();
+			
+			try {
+				await initTimer();
+			} catch (timingError) {
+				console.error('Failed to initialize timing system:', timingError);
+			}
 		}
 
-		// Hide preloader after auth check + delay
 		setTimeout(() => {
 			preloaderRef.hidePreloader();
 		}, 250);
+
+		greeting();
 	});
 </script>
 

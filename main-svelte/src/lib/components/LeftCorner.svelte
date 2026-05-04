@@ -1,10 +1,24 @@
 <script lang="ts">
 	import { preferences } from '$lib/stores/preferences';
+	import { timing } from '$lib/stores/timing';
 
-	// Static mock data for testing
-	const mockDayType = 'Block Schedule';
-	const mockCurrentPeriod = 'AP Calculus BC';
-	const mockTimeLeft = '644:45:42';
+	const currentTiming = $derived($timing);
+	
+	const timeDisplay = $derived.by(() => {
+		const t = currentTiming;
+		
+		const padNum = (n: number) => n < 10 ? '0' + n : n.toString();
+		const seconds = padNum(t.seconds);
+		const minutes = t.hours !== 0 ? padNum(t.minutes) : t.minutes.toString();
+		
+		let timeString = '';
+		if (t.hours !== 0) {
+			timeString = `${t.hours}:`;
+		}
+		timeString += `${minutes}:${seconds}`;
+		
+		return timeString;
+	});
 
 	const mockSchedule = [
 		{ period: 'Period 4', time: '11:05 AM', subject: 'English' },
@@ -26,8 +40,8 @@
 	// Time left font size with mobile/desktop breakpoint
 	const timeLeftFontSize = $derived(
 		screenWidth > 450
-			? Math.min(170, screenWidth / (mockTimeLeft.length - 3)) // Desktop
-			: Math.min(120, screenWidth / (mockTimeLeft.length - 2)) // Mobile
+			? Math.min(170, screenWidth / (timeDisplay.length - 3)) // Desktop
+			: Math.min(120, screenWidth / (timeDisplay.length - 2)) // Mobile
 	);
 </script>
 
@@ -47,12 +61,12 @@
 		</table>
 	</div>
 	<span id="left-corner-status" style:font-size="{dayTypeFontSize}px" style:color={theme.t}>
-		<span id="day-type">{mockDayType}</span>
+		<span id="day-type">{currentTiming.dayType}</span>
 		&nbsp;&#x25B8;&nbsp;
-		<span id="current-period-text">{mockCurrentPeriod}</span>
+		<span id="current-period-text">{currentTiming.periodName}</span>
 	</span>
 	<span id="time-left" style:font-size="{timeLeftFontSize}px" style:color={theme.t}
-		>{mockTimeLeft}</span
+		>{timeDisplay}</span
 	>
 </div>
 

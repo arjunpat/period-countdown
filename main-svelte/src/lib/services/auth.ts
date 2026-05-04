@@ -1,4 +1,5 @@
 import { get, post, generateGoogleSignInLink, getClientInformation } from '../../../../common.js';
+import { clearAll } from '$lib/stores/preferences';
 
 async function initializeSession() {
 	try {
@@ -13,7 +14,6 @@ async function initializeSession() {
 export async function checkAuthStatus() {
 	try {
 		if (!document.cookie.includes('periods_io')) {
-			const { clearAll } = await import('$lib/stores/preferences');
 			clearAll();
 			
 			await initializeSession();
