@@ -1,0 +1,57 @@
+defaults:
+  start: 8/8/2021
+  pattern:
+    - weekend
+    - schedule-a
+    - schedule-b
+    - schedule-c
+    - schedule-b
+    - schedule-c
+    - weekend
+
+calendar:
+  - 6/7/2024-8/12/2024 weekend "Summer Vacation"
+  - 8/19/2024 schedule-g
+  - 8/31/2024-9/2/2024 weekend "Labor Day Weekend"
+  - 9/10/2024 schedule-h
+  - 9/11/2024 schedule-i
+  - 10/10/2024-10/13/2024 weekend "End of Q1 Break"
+  - 10/14/2024 schedule-g
+  - 10/17/2024 schedule-d
+  - 10/18/2024 schedule-e
+  - 10/21/2024 schedule-b
+  - 10/22/2024 schedule-c
+  - 10/23/2024 sat-oct-2024
+  - 11/9/2024-11/11/2024 weekend "Veteran's Day Weekend"
+  - 11/23/2024-12/1/2024 weekend "Thanksgiving Break"
+  - 12/16/2024 schedule-a
+  - 12/17/2024 schedule-a
+  - 12/18/2024 finals-day-1
+  - 12/19/2024 finals-day-2
+  - 12/20/2024 finals-day-3
+  - 12/21/2024-1/7/2025 weekend "Holiday Break"
+  - 1/8/2025 schedule-a
+  - 1/9/2025 schedule-a
+  - 1/18/2025-1/20/2025 weekend "MLK Long Weekend"
+  - 2/3/2025 schedule-g
+  - 2/11/2025 schedule-d
+  - 2/12/2025 schedule-e
+  - 2/15/2025-2/23/2025 weekend "Winter Break"
+  - 3/18/2025 schedule-h
+  - 3/19/2025 schedule-i
+  - 3/20/2025 schedule-a
+  - 3/21/2025-3/23/2025 weekend "End of Q3 Break"
+  - 3/25/2025 sbac-2025-tues
+  - 3/26/2025 sbac-2025-wed
+  - 3/27/2025 sbac-2025-thurs
+  - 3/28/2025 sbac-2025-fri
+  - 4/5/2025-4/13/2025 weekend "Spring Break"
+  - 4/29/2025 schedule-d
+  - 4/30/2025 schedule-e
+  - 5/19/2025 schedule-g
+  - 5/24/2025-5/26/2025 weekend "Memorial Day Weekend"
+  - 6/3/2025 schedule-a
+  - 6/4/2025 finals-day-1
+  - 6/5/2025 finals-day-2
+  - 6/6/2025 finals-day-3
+  - 6/7/2025-8/11/2025 weekend "Summer Vacation" # Predicted day for 2025-2026 FDoS
