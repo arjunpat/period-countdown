@@ -1,0 +1,34 @@
+* repeat 2026/8/9
+weekend
+schedule-fo
+schedule-se
+schedule-fo
+schedule-se
+schedule-fa
+weekend
+
+* calendar
+2026/9/2 schedule-fa
+2026/9/3 schedule-fo
+2026/9/4 schedule-se
+2026/9/7 weekend
+2026/9/8 schedule-fo
+2026/9/9 schedule-se
+2026/9/10 schedule-fo
+2026/9/11 schedule-se
+2026/9/17 weekend
+2026/9/18 schedule-se
+2026/9/23 schedule-fa
+2026/9/24 schedule-fo
+2026/9/25 schedule-se
+2026/10/7 schedule-fa
+2026/10/8-2026/10/9 weekend
+2026/10/21 schedule-fa
+2026/10/22 schedule-fo
+2026/10/23 schedule-se
+2026/11/3 weekend
+2026/11/4 schedule-se
+2026/11/5 schedule-fo
+2026/11/6 schedule-se
+2026/11/23-2026/11/27 weekend
+2026/12/21-2027/1/5 weekend
