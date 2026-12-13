@@ -1,140 +1,102 @@
-use anyhow::Result;
-use serde::{Deserialize, Serialize};
+//! Command-line tool for checking school data and previewing API output.
 
-mod parser;
-mod serialize;
-mod tokenizer;
-mod utils;
-mod validator;
+use std::{
+    io::IsTerminal,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
-use clap::Parser;
-use std::{collections::HashMap, fs, path::Path};
-use utils::Scanner;
-use validator::SchoolInfo;
+use clap::{Parser, Subcommand};
+use timing_data::{Dataset, LoadError, json};
 
 #[derive(Parser)]
-struct Args {
-    #[clap(short, long, default_value_t = String::from("out"))]
-    out_dir: String,
-
-    #[clap(short, long, default_value_t = false)]
-    dry_run: bool,
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
 }
 
-struct SchoolJsonFiles {
-    schedule: String,
-    school: String,
+#[derive(Subcommand)]
+enum Command {
+    /// Check every school listed in a data directory.
+    Check {
+        /// Directory containing directory.json.
+        #[arg(default_value = "data")]
+        dir: PathBuf,
+    },
+    /// Write the JSON the API serves for each school, for inspection.
+    Build {
+        /// Directory containing directory.json.
+        #[arg(default_value = "data")]
+        dir: PathBuf,
+        /// Output directory; replaced if it exists.
+        #[arg(short, long, default_value = "out")]
+        out: PathBuf,
+    },
 }
 
-fn process_school(
-    mut schedule_scanner: Scanner,
-    mut school_scanner: Scanner,
-) -> Result<SchoolJsonFiles> {
-    let schedule_tokens = tokenizer::make_tokens(&mut schedule_scanner)?;
-    let school_tokens = tokenizer::make_tokens(&mut school_scanner)?;
-
-    let schedule_ast = parser::gen(schedule_tokens, &schedule_scanner)?;
-    let school_ast = parser::gen(school_tokens, &school_scanner)?;
-
-    // make school info
-    let (periods, non_periods, presets) =
-        validator::school_to_school_info(school_ast, &school_scanner)?;
-
-    let (repeat, calendar) = validator::schedule_to_school_info(schedule_ast, &schedule_scanner)?;
-
-    let mut school_info = SchoolInfo {
-        repeat,
-        periods,
-        non_periods,
-        presets,
-        calendar,
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let (dir, out) = match &cli.command {
+        Command::Check { dir } => (dir, None),
+        Command::Build { dir, out } => (dir, Some(out)),
     };
 
-    validator::high_level_verifier(&school_info, &school_scanner, &schedule_scanner)?;
-    validator::prune(&mut school_info);
+    let dataset = match Dataset::load(dir) {
+        Ok(dataset) => dataset,
+        Err(error) => {
+            report(&error);
+            return ExitCode::FAILURE;
+        }
+    };
 
-    let schedule_json = serialize::serialize_to_schedule(&school_info)?;
-    let school_json = serialize::serialize_to_school(&school_info)?;
-
-    Ok(SchoolJsonFiles {
-        schedule: schedule_json,
-        school: school_json,
-    })
+    match out {
+        None => println!("{} schools ok", dataset.schools.len()),
+        Some(out) => {
+            if let Err(error) = write_json(&dataset, out) {
+                eprintln!("error: could not write {}: {error}", out.display());
+                return ExitCode::FAILURE;
+            }
+            println!(
+                "wrote {} schools to {}",
+                dataset.schools.len(),
+                out.display()
+            );
+        }
+    }
+    ExitCode::SUCCESS
 }
 
-fn load_schools_from_directory(args: Args) -> Result<()> {
-    let out_path = Path::new(&args.out_dir);
-    if !args.dry_run {
-        if out_path.exists() {
-            fs::remove_dir_all(out_path)?;
+fn report(error: &LoadError) {
+    if let LoadError::Invalid(diagnostics) = error {
+        let color = std::io::stderr().is_terminal();
+        for diagnostic in diagnostics {
+            eprintln!("{}", diagnostic.render(color));
         }
-        fs::create_dir(out_path)?;
+        eprintln!("{} school(s) have errors", diagnostics.len());
+    } else {
+        eprintln!("error: {error}");
     }
+}
 
-    #[derive(Deserialize, Debug)]
-    struct DirItem {
-        name: String,
-        folder: Option<String>,
+/// Writes `{out}/{id}/school.json`, `schedule.json`, `periods.json`, and
+/// `{out}/schools.json`.
+fn write_json(dataset: &Dataset, out: &Path) -> std::io::Result<()> {
+    if out.exists() {
+        std::fs::remove_dir_all(out)?;
     }
+    std::fs::create_dir_all(out)?;
+    std::fs::write(
+        out.join("schools.json"),
+        json::schools_json(&dataset.schools),
+    )?;
 
-    let dir: HashMap<String, DirItem> =
-        serde_json::from_reader(fs::File::open("data/directory.json")?)?;
-
-    for entry in dir.keys() {
-        let folder = match &dir[entry].folder {
-            Some(folder) => folder,
-            None => entry,
-        };
-
-        let schedule_scanner = Scanner::new(&format!("data/{}/schedule.txt", folder))?;
-        let school_scanner = Scanner::new(&format!("data/{}/school.txt", folder))?;
-
-        let result = process_school(schedule_scanner, school_scanner);
-
-        match result {
-            Ok(files) => {
-                if !args.dry_run {
-                    fs::create_dir(out_path.join(entry))?;
-                    fs::write(out_path.join(entry).join("schedule.json"), files.schedule)?;
-                    fs::write(out_path.join(entry).join("school.json"), files.school)?;
-                }
-            }
-            Err(e) => {
-                println!("{}", e);
-            }
-        }
+    for school in &dataset.schools {
+        let dir = out.join(&school.id);
+        std::fs::create_dir(&dir)?;
+        std::fs::write(dir.join("school.json"), json::school_json(&school.data))?;
+        std::fs::write(dir.join("schedule.json"), json::schedule_json(&school.data))?;
+        std::fs::write(dir.join("periods.json"), json::periods_json(&school.data))?;
     }
-
-    // write school_directory.json
-    #[derive(Serialize)]
-    struct SchoolDirectory {
-        n: String,
-        id: String,
-    }
-
-    let school_directory: Vec<SchoolDirectory> = dir
-        .keys()
-        .map(|entry| SchoolDirectory {
-            n: dir[entry].name.clone(),
-            id: entry.clone(),
-        })
-        .collect();
-
-    if !args.dry_run {
-        fs::write(
-            out_path.join("school_directory.json"),
-            serde_json::to_string(&school_directory)?,
-        )?;
-    }
-
     Ok(())
-}
-
-fn main() {
-    let args = Args::parse();
-
-    std::env::set_var("RUST_BACKTRACE", "1");
-    if let Err(e) = load_schools_from_directory(args) {
-        println!("{:?}", e);
-    }
 }

@@ -1,0 +1,37 @@
+# A template for adding a school. Copy this folder to data/<school-id>/,
+# replace the examples, and see timing-data/README.md for the details.
+
+* periods
+# Periods students can rename or attach a meeting link to, one per line.
+Period 1
+Period 2
+Period 3
+
+* non-periods
+# Optional. Other events students can't rename. Free, Brunch, Break, Lunch,
+# and Passing are always available, so don't list them. Delete this section
+# if you don't need it.
+Tutorial
+
+# A schedule with no events, for days without school.
+* schedule weekend "Weekend"
+
+# Each event starts at its time (24-hour) and lasts until the next one.
+# Every schedule ends with Free, which marks the end of the school day.
+* schedule regular "Regular Day"
+8:30 Period 1
+9:20 Passing
+9:25 Period 2
+10:15 Brunch
+10:25 Period 3
+11:15 Lunch
+11:50 Tutorial
+12:30 Free
+
+* schedule minimum "Minimum Day"
+8:30 Period 1
+9:05 Passing
+9:10 Period 2
+9:45 Passing
+9:50 Period 3
+10:25 Free

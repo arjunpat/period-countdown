@@ -1,0 +1,11 @@
+* repeat 2020/9/13
+weekend
+monday
+tuesday
+early
+thursday
+friday
+weekend
+
+# School website lacks calendar data
+#calendar:

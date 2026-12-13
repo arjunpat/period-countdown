@@ -1,54 +1,127 @@
-# periods.io timing data
-If you would like to add your school to periods.io, allowing for you to easily see the remaining time in class, please follow the below steps and submit a pull request.
+# Adding or updating a school
 
-We will review the pull request, accept it, and make your schedule live!
+periods.io shows the time left in class for the schools listed here. To add
+your school or fix its schedule, edit these files and open a pull request.
+We'll review it, help fix any problems, and put it live.
 
-## 0. Requirements
-You understand YAML syntax to add your schedule. It's fairly simple to learn if you are familiar with basic programming; watch a quick tutorial on YAML if you are new.
+You don't need to install anything: every pull request is checked
+automatically, and any error message points to the exact line to fix. The
+easiest way is on GitHub itself: open a file and use the pencil icon to edit
+it, or use **Add file → Create new file** in a folder. GitHub copies the
+repository to your account and opens the pull request for you.
 
-## 1. Basics
-Every school on periods.io has a name and an ID.
-For example, one of our schools is named "Mountain View High School" and has an id of "mvhs". IDs are entirely lowercase and are not seen by the users; it's used internally.
+## 1. Pick an id and a name
 
-## 2. The Directory
-**You need to choose an ID and name for your school.**
+Each school has an **id**, used internally (lowercase letters, digits, and
+underscores, such as `mvhs`), and a **name** shown to users, such as
+`Mountain View High School, CA`. Make the name specific enough to tell your
+school apart from others with the same name.
 
-Your ID must be unique but the name does not *technically* need to be unique. However, it's what all users will see, so if your school is also named "Mountain View High School," maybe add some more identifying information like "Mountain View High School, New York."
+Add your school to [`data/directory.json`](data/directory.json):
 
-**Check `data/directory.yml` to see all IDs and names for other schools, and add your ID and name to that file, following the other entries as an example.**
-
-## 3. The Folder
-Each school has a folder to store its schedule data. Those folders can be found in `data`.
-
-**Create a folder for your school in the `data` directory, naming it the ID you chose for your school.**
-
-## 4. school.yml
-Schedule data is stored in two files within the folder you just created. If you poke around some other schools, you'll see a `school.yml` file and a `schedule.yml` file.
-
-**To best complete this file, we recommend you use the `data/mvhs/school.yml` file as a template.**
-
-Fill out the `periods` section of this file with the periods that students should be able to name or add meeting links to (not "Lunch" or "Brunch").
-
-Add each of the possible daily schedules to the file, following the frame for `data/mvhs/school.yml`.
-
-**Do the best you can here. We'll review your work before merging it and can fix any errors.**
-
-## 5. schedule.yml
-**Similar to last time, use `data/mvhs/schedule.yml` file as a template**
-
-The `defaults` section allows you to specify a recurring order of schedules that begins on a certain `start` date and cycles indefinitely.
-
-The `calendar` section allows you to override the defaults on specific days or date ranges.
-
-Some example uses for this could be:
-```
-6/10/2020-8/17/2020 weekend "Summer Break"
-9/7/2020 weekend "Labor Day"
-10/18/2020 assembly
-11/18/2020-11/25/2020 weekend "Thanksgiving Break"
+```json
+"mvhs": {
+  "name": "Mountain View High School, CA"
+}
 ```
 
-## 5. Pull Request
-Submit a pull request with your changes. We will review the schedule, correct errors, and suggest changes. Eventually, we will merge it into the repo, and it will go live on periods.io.
+If your school uses exactly the same schedule as one already listed, point to
+that school's folder instead of copying it: `"folder": "mvhs"`.
 
-Thanks!
+## 2. Create the folder
+
+Copy [`data/example`](data/example) to `data/<your id>`. It contains the two
+files described below, with comments explaining each part. Use them, or
+another school's files, as a starting point.
+
+## 3. `school.txt`: periods and daily schedules
+
+```text
+* periods
+Period 1
+Period 2
+
+* non-periods
+Tutorial
+
+* schedule weekend "Weekend"
+
+* schedule regular "Regular Day"
+8:30 Period 1
+9:20 Passing
+9:25 Period 2
+10:15 Lunch
+10:50 Tutorial
+11:30 Free
+```
+
+- **`* periods`** lists the periods students can rename (for example, to
+  "Math") or attach a class meeting link to. One per line.
+- **`* non-periods`** (optional) lists other events students can't rename.
+  `Free`, `Brunch`, `Break`, `Lunch`, and `Passing` are always available, so
+  don't list them here.
+- **`* schedule <id> "<Name>"`** defines one kind of day. The id uses
+  lowercase letters, digits, and hyphens (`schedule-a`, `finals-day-1`); the
+  name is what users see. Each line below it is a start time in 24-hour time
+  (1:40 PM is `13:40`) and an event; the event lasts until the next one
+  starts. Every schedule ends with `Free`, which marks the end of the school
+  day. A schedule with no lines is a day without school.
+
+## 4. `schedule.txt`: which schedule applies on each day
+
+```text
+* repeat 2025/8/10
+weekend
+regular
+regular
+regular
+regular
+regular
+weekend
+
+* calendar
+2025/9/1 weekend "Labor Day"
+2025/11/26-2025/11/30 weekend "Thanksgiving Break"
+2025/12/19 minimum
+```
+
+- **`* repeat <date>`** sets the normal cycle of days: one schedule id per
+  line, starting on that date and repeating forever. The first line is the
+  schedule for that date itself, so the date must fall on the day the cycle
+  starts with: if the first line is Sunday's `weekend`, pick a Sunday. A week
+  has seven lines; schools that alternate weeks can list fourteen.
+- **`* calendar`** (optional) overrides the cycle on a date or a range of
+  dates, both ends included, with an optional name to show instead of the
+  schedule's. If entries overlap, the later one wins, so a single school day
+  can be carved out of a longer break by listing it after the break.
+
+Dates are written year first: `2025/9/1`. Keep the calendar up to date each
+school year; days not listed follow the repeat pattern, holidays included.
+
+## 5. Check your work (optional)
+
+With [Rust](https://rustup.rs) installed, run this from the repository root:
+
+```sh
+cargo run -p timing-data -- check timing-data/data
+```
+
+## 6. Open a pull request
+
+Submit your changes. We'll review the schedule and merge it, and it will go
+live on periods.io.
+
+## For maintainers
+
+The files are read by the parser in [`parser/`](parser), a Rust library that
+the API server uses to load and validate every school at startup. Its
+`build` command writes the JSON the API serves, for inspection:
+
+```sh
+cargo run -p timing-data -- build timing-data/data -o out
+```
+
+Until December 2026 the data lived as YAML in
+[arjunpat/timing-data](https://github.com/arjunpat/timing-data), now archived.
+Its commits are part of this repository's history, under their original
+paths: `git log d1ce47e^2 -- data/mvhs` shows MVHS's.

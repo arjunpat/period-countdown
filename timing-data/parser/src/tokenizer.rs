@@ -1,51 +1,51 @@
-use crate::utils::CompilerError;
-use crate::utils::Scanner;
-use anyhow::{anyhow, Result};
-use regex::Regex;
-use serde::{Deserialize, Serialize};
+//! Splits a data file into tokens.
+//!
+//! The format is line-oriented. Directives start with `*`, `#` starts a
+//! comment, and two constructs read free text to the end of the line: the
+//! name after a time (`8:30 Period 1`), and each line of a `* periods` or
+//! `* non-periods` section.
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
-pub struct Token {
-    pub lexeme: String,   // the actual text of the lexeme
-    pub literal: Literal, // the value of the lexeme
-    pub byte_idx: u32,    // the byte index of the lexeme
-}
-#[derive(Debug, Serialize, Deserialize, PartialEq, Copy, Clone)]
-pub struct Date {
-    year: u32,
-    month: u32,
-    day: u32,
+use crate::{
+    diagnostic::{Span, SpanError},
+    model::{Date, Time},
+    source::Source,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Token {
+    pub kind: TokenKind,
+    /// The text of the token as written.
+    pub lexeme: String,
+    /// Offset of the token's first character.
+    pub start: usize,
 }
 
-impl Date {
-    pub fn to_american(&self) -> String {
-        // format in m/d/y
-        format!("{}/{}/{}", self.month, self.day, self.year)
+impl Token {
+    pub fn span(&self) -> Span {
+        let len = self.lexeme.chars().count().max(1);
+        Span::new(self.start, self.start + len - 1)
+    }
+
+    pub fn error(&self, message: impl Into<String>) -> SpanError {
+        SpanError::new(self.span(), message)
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Copy, Clone)]
-pub struct Time {
-    pub hour: u32,
-    pub minute: u32,
-}
-
-#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
-pub enum Literal {
-    // Single-character tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TokenKind {
     Asterisk,
     NewLine,
     Hyphen,
-    // Eof(TokenInfo<String>),
 
-    // Literals.
     Identifier(String),
+    /// Free text naming an event, read to the end of the line.
     PeriodName(String),
+    /// A double-quoted string, without its quotes.
     String(String),
     Date(Date),
     Time(Time),
 
-    // Keywords.
+    // Directive keywords.
     Repeat,
     Calendar,
     Periods,
@@ -53,397 +53,368 @@ pub enum Literal {
     Schedule,
 }
 
-fn make_string_token(lexeme: String, byte_idx: u32) -> Result<Token, CompilerError> {
-    let literal = lexeme[1..lexeme.len() - 1].to_string();
-    let re: Regex = Regex::new(r#"^[a-zA-Z0-9 \-'()./]+$"#).unwrap();
-
-    if !re.is_match(&literal) {
-        return Err(CompilerError::new(
-            byte_idx,
-            byte_idx + lexeme.len() as u32 - 1,
-            "string contains invalid chars",
-            "expected a-z, A-Z, 0-9, -, ', (, ), and space",
-        ));
+pub(crate) fn tokenize(source: &Source) -> Result<Vec<Token>, SpanError> {
+    Tokenizer {
+        chars: source.chars(),
+        pos: 0,
+        tokens: Vec::new(),
     }
-
-    Ok(Token {
-        lexeme,
-        literal: Literal::String(literal),
-        byte_idx,
-    })
+    .run()
 }
 
-fn make_newline_token(byte_idx: u32) -> Token {
-    Token {
-        lexeme: "\n".to_string(),
-        literal: Literal::NewLine,
-        byte_idx,
-    }
+struct Tokenizer<'a> {
+    chars: &'a [char],
+    pos: usize,
+    tokens: Vec<Token>,
 }
 
-fn make_date_token(lexeme: String, byte_idx: u32) -> Result<Token, CompilerError> {
-    let parts: Vec<_> = lexeme.split('/').collect();
-
-    let parse_err = CompilerError::new(
-        byte_idx,
-        byte_idx + lexeme.len() as u32 - 1,
-        "invalid date",
-        "expected format: YYYY/MM/DD",
-    );
-
-    if parts.len() != 3 {
-        return Err(parse_err);
+impl Tokenizer<'_> {
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
     }
 
-    let parts: Vec<_> = parts.into_iter().map(|s| s.parse::<u32>()).collect();
-
-    if parts.iter().any(|r| r.is_err()) {
-        return Err(parse_err);
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.pos += 1;
+        Some(c)
     }
 
-    let mut parts = parts.into_iter().map(|r| r.unwrap());
-
-    let date = Date {
-        year: parts.next().unwrap(),
-        month: parts.next().unwrap(),
-        day: parts.next().unwrap(),
-    };
-
-    if date.month > 12 || date.day > 31 || date.year < 2000 {
-        return Err(parse_err);
+    /// Consumes characters while `pred` holds and returns them.
+    fn eat_while(&mut self, pred: impl Fn(char) -> bool) -> String {
+        let mut text = String::new();
+        while let Some(c) = self.peek().filter(|&c| pred(c)) {
+            text.push(c);
+            self.pos += 1;
+        }
+        text
     }
 
-    Ok(Token {
-        lexeme,
-        literal: Literal::Date(date),
-        byte_idx,
-    })
-}
-
-fn make_time_token(lexeme: String, byte_idx: u32) -> Result<Token, CompilerError> {
-    let parse_error = CompilerError::new(
-        byte_idx,
-        byte_idx + lexeme.len() as u32 - 1,
-        "invalid time",
-        "i thought this was a time but did not get HH:MM",
-    );
-
-    let parts: Vec<_> = lexeme.split(':').collect();
-
-    if parts.len() != 2 {
-        return Err(parse_error);
+    fn skip_comment(&mut self) {
+        self.eat_while(|c| c != '\n');
     }
 
-    let parts: Vec<_> = parts.into_iter().map(|s| s.parse::<u32>()).collect();
-
-    if parts.iter().any(|r| r.is_err()) {
-        return Err(parse_error);
+    fn push(&mut self, kind: TokenKind, lexeme: impl Into<String>, start: usize) {
+        self.tokens.push(Token {
+            kind,
+            lexeme: lexeme.into(),
+            start,
+        });
     }
 
-    let mut parts = parts.into_iter().map(|r| r.unwrap());
-
-    let literal = Time {
-        hour: parts.next().unwrap(),
-        minute: parts.next().unwrap(),
-    };
-
-    if literal.hour > 23 || literal.minute > 59 {
-        return Err(parse_error);
+    fn run(mut self) -> Result<Vec<Token>, SpanError> {
+        while let Some(c) = self.peek() {
+            let start = self.pos;
+            match c {
+                ' ' => self.pos += 1,
+                '#' => self.skip_comment(),
+                '\n' => {
+                    self.pos += 1;
+                    self.push(TokenKind::NewLine, "\n", start);
+                }
+                '*' => {
+                    self.pos += 1;
+                    self.push(TokenKind::Asterisk, "*", start);
+                }
+                '-' => {
+                    self.pos += 1;
+                    self.push(TokenKind::Hyphen, "-", start);
+                }
+                '"' => self.string()?,
+                '0'..='9' => self.date_or_time()?,
+                'a'..='z' => self.word()?,
+                _ => {
+                    return Err(SpanError::new(
+                        Span::new(start, start),
+                        format!("unexpected character: {c:?} (unicode: {})", u32::from(c)),
+                    )
+                    .hint("expected a-z, A-Z, 0-9, *, #, \", -, :, /, a newline, or a space"));
+                }
+            }
+        }
+        Ok(self.tokens)
     }
 
-    Ok(Token {
-        lexeme,
-        literal: Literal::Time(literal),
-        byte_idx,
-    })
-}
-
-fn read_periods(scanner: &mut Scanner, tokens: &mut Vec<Token>) {
-    let mut lexeme = String::new();
-
-    while let Some(period_char) = scanner.peek_char() {
-        if period_char == '*' {
-            break;
+    fn string(&mut self) -> Result<(), SpanError> {
+        let start = self.pos;
+        self.pos += 1; // opening quote
+        let text = self.eat_while(|c| c != '"' && c != '\n');
+        if self.bump() != Some('"') {
+            return Err(
+                SpanError::new(Span::new(start, self.pos - 1), "unterminated string")
+                    .hint("strings must be enclosed in double quotes on a single line"),
+            );
         }
 
-        scanner.read_char();
-        if period_char == '\n' || period_char == '#' {
-            let lexeme_trimmed = lexeme.trim_end();
-            if lexeme.len() > 0 {
-                tokens.push(Token {
-                    lexeme: lexeme_trimmed.to_string(),
-                    literal: Literal::PeriodName(lexeme_trimmed.to_string()),
-                    byte_idx: scanner.get_pos() - lexeme.len() as u32,
-                });
-                lexeme.clear();
-            }
-            tokens.push(make_newline_token(scanner.get_pos()));
-
-            // skip comments
-            if period_char == '#' {
-                while let Some(c) = scanner.peek_char() {
-                    if c == '\n' {
-                        break;
-                    }
-                    scanner.read_char();
-                }
-            }
-        } else {
-            lexeme.push(period_char);
+        let lexeme = format!("\"{text}\"");
+        let allowed = |c: char| c.is_ascii_alphanumeric() || " -'()./".contains(c);
+        if text.is_empty() || !text.chars().all(allowed) {
+            return Err(SpanError::new(
+                Span::new(start, self.pos - 1),
+                "string contains invalid characters",
+            )
+            .hint("expected a-z, A-Z, 0-9, space, and any of - ' ( ) . /"));
         }
+
+        self.push(TokenKind::String(text), lexeme, start);
+        Ok(())
     }
-}
 
-fn tokenizer(scanner: &mut Scanner) -> Result<Vec<Token>, CompilerError> {
-    let mut tokens = Vec::new();
+    fn date_or_time(&mut self) -> Result<(), SpanError> {
+        let start = self.pos;
+        let lexeme = self.eat_while(|c| c.is_ascii_digit() || c == ':' || c == '/');
+        let span = Span::new(start, self.pos - 1);
 
-    while let Some(c) = scanner.read_char() {
-        match c {
-            '*' => {
-                tokens.push(Token {
-                    lexeme: "*".to_string(),
-                    literal: Literal::Asterisk,
-                    byte_idx: scanner.get_pos(),
-                });
+        if !lexeme.contains(':') {
+            let date = parse_date(&lexeme).ok_or_else(|| {
+                SpanError::new(span, "invalid date").hint("expected a real date as YYYY/MM/DD")
+            })?;
+            self.push(TokenKind::Date(date), lexeme, start);
+            return Ok(());
+        }
+
+        let time = parse_time(&lexeme).ok_or_else(|| {
+            SpanError::new(span, "invalid time").hint("expected 24-hour time as HH:MM")
+        })?;
+        self.push(TokenKind::Time(time), lexeme, start);
+
+        // A time is always followed by a space and the name of the event.
+        if self.bump() != Some(' ') {
+            return Err(SpanError::new(
+                Span::new(self.pos - 1, self.pos - 1),
+                "expected space after time",
+            )
+            .hint("schedule items look like `{time} {event name}`"));
+        }
+        self.free_text_name(start)
+    }
+
+    /// Reads an event name to the end of the line (or a comment).
+    fn free_text_name(&mut self, time_start: usize) -> Result<(), SpanError> {
+        self.eat_while(|c| c == ' ');
+        let start = self.pos;
+        let raw = self.eat_while(|c| c != '\n' && c != '#');
+        let name = raw.trim_end();
+        if name.is_empty() {
+            return Err(SpanError::new(
+                Span::new(time_start, start - 1),
+                "expected event name after time",
+            )
+            .hint("schedule items look like `{time} {event name}`"));
+        }
+        self.push(TokenKind::PeriodName(name.to_owned()), name, start);
+        Ok(())
+    }
+
+    fn word(&mut self) -> Result<(), SpanError> {
+        let start = self.pos;
+        let lexeme = self.eat_while(|c| c != ' ' && c != '\n' && c != '#');
+        let span = Span::new(start, self.pos - 1);
+        let after_asterisk = matches!(
+            self.tokens.last(),
+            Some(Token {
+                kind: TokenKind::Asterisk,
+                ..
+            })
+        );
+
+        let kind = match lexeme.as_str() {
+            "repeat" => TokenKind::Repeat,
+            "calendar" => TokenKind::Calendar,
+            "schedule" | "periods" | "non-periods" if !after_asterisk => {
+                return Err(SpanError::new(
+                    span,
+                    format!("{lexeme} must be preceded by an asterisk"),
+                )
+                .hint("directives look like `* {directive}`"));
             }
-            '\n' => {
-                tokens.push(make_newline_token(scanner.get_pos()));
-            }
-            '"' => {
-                // beginning of a string
-                let byte_pos = scanner.get_pos();
-                let mut lexeme = String::new();
-                lexeme.push(c);
-
-                while let Some(string_char) = scanner.read_char() {
-                    lexeme.push(string_char);
-                    if string_char == '"' {
-                        break;
-                    } else if string_char == '\n' {
-                        return Err(CompilerError::new(
-                            byte_pos,
-                            scanner.get_pos() - 1,
-                            "unterminated string",
-                            "strings must be enclosed in double quotes",
-                        ));
-                    }
-                }
-                tokens.push(make_string_token(lexeme, byte_pos)?);
-            }
-            '#' => {
-                // comment
-                while let Some(comment_char) = scanner.peek_char() {
-                    if comment_char == '\n' {
-                        break;
-                    }
-                    scanner.read_char();
-                }
-            }
-            '-' => {
-                // hyphen
-                tokens.push(Token {
-                    lexeme: "-".to_string(),
-                    literal: Literal::Hyphen,
-                    byte_idx: scanner.get_pos(),
-                });
-            }
-            '0'..='9' => {
-                // date or time
-                let mut lexeme = String::new();
-                lexeme.push(c);
-                let byte_idx = scanner.get_pos();
-                let mut is_time = false;
-
-                while let Some(date_char) = scanner.peek_char() {
-                    let date_uni = date_char as u8;
-                    let valid = (date_uni >= b'0' && date_uni <= b'9')
-                        || date_uni == b':'
-                        || date_uni == b'/';
-                    if !valid {
-                        break;
-                    } else {
-                        is_time = is_time || date_char == ':';
-                        lexeme.push(date_char);
-                        scanner.read_char();
-                    }
-                }
-
-                if is_time {
-                    tokens.push(make_time_token(lexeme, byte_idx)?);
-
-                    // assert space after time
-                    if let Some(space_char) = scanner.read_char() {
-                        if space_char != ' ' {
-                            return Err(CompilerError::new(
-                                scanner.get_pos(),
-                                scanner.get_pos(),
-                                "expected space after time",
-                                "schedule items are of form {time} {period name}\\n",
-                            ));
-                        }
-                    } else {
-                        return Err(CompilerError::new(
-                            scanner.get_pos(),
-                            scanner.get_pos(),
-                            "expected space after time",
-                            "schedule items are of form {time} {period name}\\n",
-                        ));
-                    }
-
-                    // parse PeriodName after time
-                    let byte_idx = scanner.get_pos();
-                    let mut pn_lexeme = String::new();
-                    while let Some(pn_char) = scanner.peek_char() {
-                        if pn_char == '\n' || pn_char == '#' {
-                            break;
-                        } else {
-                            pn_lexeme.push(pn_char);
-                            scanner.read_char();
-                        }
-                    }
-
-                    let pn_lexeme = pn_lexeme.trim_end();
-
-                    tokens.push(Token {
-                        lexeme: pn_lexeme.to_string(),
-                        literal: Literal::PeriodName(pn_lexeme.to_string()),
-                        byte_idx: byte_idx + 1,
-                    });
+            "schedule" => TokenKind::Schedule,
+            "periods" | "non-periods" => {
+                let kind = if lexeme == "periods" {
+                    TokenKind::Periods
                 } else {
-                    tokens.push(make_date_token(lexeme, byte_idx)?);
-                }
+                    TokenKind::NonPeriods
+                };
+                self.push(kind, lexeme, start);
+                self.name_list();
+                return Ok(());
             }
-            'a'..='z' => {
-                // identifier
-                let byte_idx = scanner.get_pos();
-                let mut lexeme = String::new();
-                lexeme.push(c);
-
-                while let Some(identifier_char) = scanner.peek_char() {
-                    if identifier_char == ' ' || identifier_char == '\n' {
-                        break;
-                    } else {
-                        lexeme.push(identifier_char);
-                        scanner.read_char();
-                    }
-                }
-
-                match lexeme.as_str() {
-                    "repeat" => {
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::Repeat,
-                            byte_idx,
-                        });
-                    }
-                    "calendar" => {
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::Calendar,
-                            byte_idx,
-                        });
-                    }
-                    "periods" => {
-                        match &tokens[tokens.len() - 1].literal {
-                            Literal::Asterisk => {}
-                            _ => {
-                                return Err(CompilerError::new(
-                                    scanner.get_pos() - lexeme.len() as u32 + 1,
-                                    scanner.get_pos(),
-                                    "periods must be preceded by an asterisk",
-                                    "directives are of form * {directive}",
-                                ));
-                            }
-                        }
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::Periods,
-                            byte_idx,
-                        });
-
-                        // read until next directive (*)
-                        read_periods(scanner, &mut tokens);
-                    }
-                    "non-periods" => {
-                        if !matches!(tokens[tokens.len() - 1].literal, Literal::Asterisk) {
-                            return Err(CompilerError::new(
-                                scanner.get_pos() - lexeme.len() as u32 + 1,
-                                scanner.get_pos(),
-                                "non-periods must be preceded by an asterisk",
-                                "directives are of form * {directive}",
-                            ));
-                        }
-
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::NonPeriods,
-                            byte_idx,
-                        });
-
-                        // read until next directive (*)
-                        read_periods(scanner, &mut tokens);
-                    }
-                    "schedule" => {
-                        match &tokens[tokens.len() - 1].literal {
-                            Literal::Asterisk => {}
-                            _ => {
-                                return Err(CompilerError::new(
-                                    scanner.get_pos() - lexeme.len() as u32 + 1,
-                                    scanner.get_pos(),
-                                    "schedule must be preceded by an asterisk",
-                                    "directives are of form * {directive}",
-                                ));
-                            }
-                        }
-
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::Schedule,
-                            byte_idx,
-                        });
-                    }
-                    _ => {
-                        let regex = Regex::new(r#"^[a-z]+([a-z0-9]+[-])*[a-z0-9]+$"#).unwrap();
-                        if !regex.is_match(&lexeme) {
-                            return Err(CompilerError::new(
-                                byte_idx,
-                                byte_idx + lexeme.len() as u32 - 1,
-                                "invalid identifier",
-                                "expected a-z, 0-9, -, must start with a-z, and end with a-z or 0-9"
-                            ));
-                        }
-
-                        tokens.push(Token {
-                            lexeme: lexeme.clone(),
-                            literal: Literal::Identifier(lexeme.clone()),
-                            byte_idx,
-                        });
-                    }
-                }
-            }
-            ' ' => {}
+            _ if is_identifier(&lexeme) => TokenKind::Identifier(lexeme.clone()),
             _ => {
-                return Err(CompilerError::new(
-                    scanner.get_pos(),
-                    scanner.get_pos(),
-                    &format!("unexpected character: {} (unicode: {})", c, c as u32),
-                    "expected a-z, A-Z, 0-9, *, #, \", -, :, /, \\n, and space",
+                return Err(SpanError::new(span, "invalid identifier").hint(
+                    "identifiers use a-z, 0-9, and single hyphens, start with a letter, \
+                     and don't end with a hyphen",
                 ));
             }
+        };
+        self.push(kind, lexeme, start);
+        Ok(())
+    }
+
+    /// Reads the lines of a `* periods` or `* non-periods` section, one name
+    /// per line, up to the next directive.
+    fn name_list(&mut self) {
+        while let Some(c) = self.peek() {
+            match c {
+                '*' => break,
+                '\n' => {
+                    self.push(TokenKind::NewLine, "\n", self.pos);
+                    self.pos += 1;
+                }
+                '#' => self.skip_comment(),
+                _ => {
+                    self.eat_while(|c| c == ' ');
+                    let start = self.pos;
+                    let raw = self.eat_while(|c| c != '\n' && c != '#' && c != '*');
+                    let name = raw.trim_end();
+                    if !name.is_empty() {
+                        self.push(TokenKind::PeriodName(name.to_owned()), name, start);
+                    }
+                }
+            }
         }
     }
-
-    Ok(tokens)
 }
 
-pub fn make_tokens(scanner: &mut Scanner) -> Result<Vec<Token>> {
-    let res = tokenizer(scanner);
+/// Identifiers name presets: lowercase letters, digits, and single hyphens,
+/// starting with a letter and not ending with a hyphen. For example `schedule-a`.
+fn is_identifier(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_lowercase())
+        && !text.ends_with('-')
+        && !text.contains("--")
+        && text
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
 
-    if let Err(e) = res {
-        let mut err_string = String::new();
-        e.fmt_for_terminal(&mut err_string, scanner)?;
-        return Err(anyhow!(err_string));
+/// Parses `YYYY/M/D`.
+fn parse_date(text: &str) -> Option<Date> {
+    let mut parts = text.split('/');
+    let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    Date::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
+}
+
+/// Parses `H:MM` in 24-hour time.
+fn parse_time(text: &str) -> Option<Time> {
+    let (hour, minute) = text.split_once(':')?;
+    if minute.len() != 2 {
+        return None;
+    }
+    Time::new(hour.parse().ok()?, minute.parse().ok()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(text: &str) -> Vec<TokenKind> {
+        tokenize(&Source::new("t", text))
+            .unwrap()
+            .into_iter()
+            .map(|t| t.kind)
+            .filter(|k| *k != TokenKind::NewLine)
+            .collect()
     }
 
-    Ok(res?)
+    fn error(text: &str) -> SpanError {
+        tokenize(&Source::new("t", text)).unwrap_err()
+    }
+
+    #[test]
+    fn schedule_lines() {
+        assert_eq!(
+            kinds("* schedule schedule-a \"Schedule A\"\n8:30 Period 1  # first\n"),
+            [
+                TokenKind::Asterisk,
+                TokenKind::Schedule,
+                TokenKind::Identifier("schedule-a".into()),
+                TokenKind::String("Schedule A".into()),
+                TokenKind::Time(Time::new(8, 30).unwrap()),
+                TokenKind::PeriodName("Period 1".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn calendar_range_with_name() {
+        assert_eq!(
+            kinds("2024/6/7-2024/8/12 weekend \"Summer Vacation\""),
+            [
+                TokenKind::Date(Date::new(2024, 6, 7).unwrap()),
+                TokenKind::Hyphen,
+                TokenKind::Date(Date::new(2024, 8, 12).unwrap()),
+                TokenKind::Identifier("weekend".into()),
+                TokenKind::String("Summer Vacation".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn name_list_trims_and_skips_comments_and_blank_lines() {
+        let tokens = tokenize(&Source::new(
+            "t",
+            "* periods\n  Period 1  \n\n   \n# note\nPeriod 2 # x\n",
+        ))
+        .unwrap();
+        let names: Vec<_> = tokens
+            .iter()
+            .filter_map(|t| match &t.kind {
+                TokenKind::PeriodName(n) => Some((n.as_str(), t.start)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, [("Period 1", 12), ("Period 2", 35)]);
+    }
+
+    #[test]
+    fn rejects_two_digit_years_and_impossible_dates() {
+        assert_eq!(error("23/11/22 weekend").message, "invalid date");
+        assert_eq!(error("2025/2/29 weekend").message, "invalid date");
+        assert_eq!(error("2025/2 weekend").message, "invalid date");
+    }
+
+    #[test]
+    fn rejects_bad_times() {
+        assert_eq!(error("24:00 Free").message, "invalid time");
+        assert_eq!(error("8:5 Free").message, "invalid time");
+        assert_eq!(error("8:30Free").message, "expected space after time");
+        assert_eq!(error("8:30 \n").message, "expected event name after time");
+    }
+
+    #[test]
+    fn rejects_bad_strings() {
+        assert_eq!(error("x \"open\n").message, "unterminated string");
+        assert_eq!(
+            error("x \"a;b\"").message,
+            "string contains invalid characters"
+        );
+        assert_eq!(
+            error("x \"\"").message,
+            "string contains invalid characters"
+        );
+    }
+
+    #[test]
+    fn directives_need_an_asterisk() {
+        let err = error("schedule a \"A\"");
+        assert_eq!(err.message, "schedule must be preceded by an asterisk");
+        assert_eq!(err.span, Span::new(0, 7));
+    }
+
+    #[test]
+    fn identifiers() {
+        for ok in ["a", "a-b", "schedule-a", "finals-day-1", "sat-oct-2024"] {
+            assert!(is_identifier(ok), "{ok}");
+        }
+        for bad in ["-a", "a-", "a--b", "1a", "A", "a_b"] {
+            assert!(!is_identifier(bad), "{bad}");
+        }
+        assert_eq!(
+            error("Schedule").message,
+            "unexpected character: 'S' (unicode: 83)"
+        );
+        assert_eq!(error("bad_name").message, "invalid identifier");
+    }
 }

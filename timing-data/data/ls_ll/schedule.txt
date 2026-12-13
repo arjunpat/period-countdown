@@ -1,0 +1,77 @@
+* repeat 2025/2/22
+weekend
+bday-adv
+aday
+bday-asm
+aday
+bday-adv
+weekend
+weekend
+aday-adv
+bday
+aday-asm
+bday
+aday-adv
+weekend
+
+# Assuming inclusiveness
+* calendar
+2025/12/22-2026/1/2 weekend "Winter Break"
+2026/1/19 weekend "MLK Jr. Day"
+2026/1/20 weekend "Faculty Workday - No Classes"
+2026/2/16-2026/2/20 weekend "Midwinter Break"
+2026/2/23 tapas
+2026/2/27 weekend "Professional Development Day - No Classes"
+# fixing cycle
+2026/3/2 bday-adv
+2026/3/3 aday
+2026/3/4 bday-asm
+2026/3/5 aday
+2026/3/6 bday-adv
+#
+2026/3/9 aday-adv
+2026/3/10 bday
+2026/3/11 aday-asm
+2026/3/12 bday
+2026/3/13 aday-adv
+#
+2026/3/16 bday-adv
+2026/3/17 aday
+2026/3/18 bday-asm
+2026/3/19 aday
+2026/3/20 bday-adv
+#
+2026/3/23 aday-adv
+2026/3/24 bday
+2026/3/25 aday-asm
+2026/3/26 bday
+2026/3/27 weekend "Faculty Workday - No Classes"
+# cycle fixed
+2026/4/13-2026/4/17 weekend "Spring Break"
+# fix cycle
+2026/4/20 aday-adv
+2026/4/21 bday
+2026/4/22 aday-asm
+2026/4/23 bday
+2026/4/24 aday-adv
+#
+2026/4/27 bday-adv
+2026/4/28 aday
+2026/4/29 bday-asm
+2026/4/30 aday
+2026/5/1 weekend "Professional Development Day - No Classes"
+# cycle fixed
+2026/5/25 weekend "Memorial Day"
+# fixing cycle
+2026/5/26 aday
+2026/5/27 bday-asm
+2026/5/28 aday
+2026/5/29 mayday
+# cycle fixed
+# Finals (Estimated)
+2026/6/2 aday "Finals - SciEngLang"
+2026/6/3 bday "Finals - SciEngLang"
+2026/6/4 aday "Finals - HistMathArtPE"
+2026/6/5 bday "Finals - HistMathArtPE"
+# Estimation (End is not posted)
+2026/6/8-2026/8/1 weekend "Summer Break"

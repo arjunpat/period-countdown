@@ -1,0 +1,23 @@
+# The schedule that applies on each day.
+
+# The repeat pattern starts on a date (YYYY/M/D) with one schedule id per
+# line, one line per day, and cycles forever. This one is a week starting on
+# a Sunday.
+* repeat 2025/8/10
+weekend
+regular
+regular
+regular
+regular
+regular
+weekend
+
+# Calendar entries override the pattern on a date or an inclusive range of
+# dates, optionally with a name to show instead of the schedule's. When
+# entries overlap, the later one wins, so a single day can be carved out of
+# a longer break.
+* calendar
+2025/9/1 weekend "Labor Day"
+2025/11/26-2025/11/30 weekend "Thanksgiving Break"
+2025/12/19 minimum
+2025/12/20-2026/1/4 weekend "Winter Break"
