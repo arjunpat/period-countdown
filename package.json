@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "npm-run-all -p dev:*",
-    "dev:api": "npm run serve --prefix api",
+    "dev:api": "PORT=8081 cargo run -p periods-api",
     "dev:main": "npm run serve --prefix main-vue",
     "dev:account": "npm run serve --prefix account"
   },

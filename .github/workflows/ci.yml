@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by the API release workflow before it builds.
+  workflow_call:
 
 jobs:
-  rust:
-    name: Rust (format, lint, test)
+  lint:
+    name: Format and lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,4 +17,30 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: Test (MySQL ${{ matrix.mysql }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Production runs 5.7, whose defaults (latin1 tables, strict mode)
+        # the tests also cover; 8.0 for newer servers.
+        mysql: ["5.7", "8.0"]
+    runs-on: ubuntu-latest
+    services:
+      # The API's tests each create a database on this server.
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: periods_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/periods_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: cargo test --workspace

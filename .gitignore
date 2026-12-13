@@ -8,3 +8,7 @@ node_modules/
 
 # Rust build output
 /target
+
+# The API server, when installed in a checkout ("Deploying" in api/README.md)
+/periods-api
+/periods-api.new

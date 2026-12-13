@@ -1,0 +1,27 @@
+# The API as a systemd service, run as root from a checkout of the repository
+# in /root/period-countdown. "Deploying" in api/README.md shows how to install
+# and update it.
+#
+#   systemctl status periods-api
+#   journalctl -u periods-api -f
+
+[Unit]
+Description=periods.io API
+After=network-online.target mysql.service
+Wants=network-online.target
+# Keep restarting after crashes, for example while MySQL restarts.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/root/period-countdown/periods-api
+WorkingDirectory=/root/period-countdown
+Restart=always
+RestartSec=2
+# The server only reads its own files and makes network connections.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

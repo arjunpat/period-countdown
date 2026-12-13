@@ -121,6 +121,9 @@ the API server uses to load and validate every school at startup. Its
 cargo run -p timing-data -- build timing-data/data -o out
 ```
 
+A merged change goes live once the server pulls it and restarts; see
+"Deploying" in [`api/README.md`](../api/README.md#deploying).
+
 Until December 2026 the data lived as YAML in
 [arjunpat/timing-data](https://github.com/arjunpat/timing-data), now archived.
 Its commits are part of this repository's history, under their original

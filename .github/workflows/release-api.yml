@@ -1,0 +1,83 @@
+# Builds the API for Linux and publishes it as a GitHub release, whenever its
+# code changes on main. School data isn't part of a release: servers read it
+# from a checkout of the repository. "Deploying" in api/README.md shows how a
+# server installs a release.
+name: Release API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "timing-data/parser/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/release-api.yml"
+  workflow_dispatch:
+
+# Releases are published in the order they were pushed.
+concurrency:
+  group: release-api
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.arch }})
+    needs: ci
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Statically linked, so it runs on any Linux regardless of its C library.
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ env.TARGET }}
+      - run: cargo build --release --locked -p periods-api --target "$TARGET"
+        env:
+          # Shown by `periods-api check` and logged at startup.
+          PERIODS_API_COMMIT: ${{ github.sha }}
+      # The release is the server alone, checked against this commit's school
+      # data.
+      - name: Package
+        run: |
+          cp "target/$TARGET/release/periods-api" "periods-api-${{ matrix.arch }}-linux"
+          "./periods-api-${{ matrix.arch }}-linux" check-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: periods-api-${{ matrix.arch }}
+          path: periods-api-${{ matrix.arch }}-linux
+
+  release:
+    name: Publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum periods-api-*-linux > SHA256SUMS
+          tag="api-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          gh release create "$tag" periods-api-*-linux SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "API $tag" \
+            --notes "Built from ${GITHUB_SHA}. See \"Deploying\" in api/README.md to install it."

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["timing-data/parser"]
+members = ["api", "timing-data/parser"]
 
 [workspace.package]
 edition = "2024"
