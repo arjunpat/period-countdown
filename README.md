@@ -13,7 +13,7 @@ A simple way to keep track of the remaining time in class, at
 | `timing-data/data/`    | Every school's periods and schedules                         |
 | `timing-data/parser/`  | Parser and validator for the school data (Rust library + CLI) |
 | `main/`                | The countdown site (Svelte), periods.io                      |
-| `account/`             | The settings site, account.periods.io                        |
+| `account/`             | The settings site (SvelteKit), account.periods.io            |
 | `extension/`           | The Chrome extension, which shows periods.io/extn            |
 
 The Rust crates form one Cargo workspace: `cargo test --workspace` runs every
