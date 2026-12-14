@@ -12,7 +12,7 @@ A simple way to keep track of the remaining time in class, at
 | `api/`                 | The API server (Rust, axum) behind api.periods.io            |
 | `timing-data/data/`    | Every school's periods and schedules                         |
 | `timing-data/parser/`  | Parser and validator for the school data (Rust library + CLI) |
-| `main/`                | The countdown site, periods.io                               |
+| `main/`                | The countdown site (Svelte), periods.io                      |
 | `account/`             | The settings site, account.periods.io                        |
 | `extension/`           | The Chrome extension, which shows periods.io/extn            |
 
