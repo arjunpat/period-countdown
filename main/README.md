@@ -10,16 +10,20 @@ so the page ships a small runtime and does little work as it starts.
 
 ## Developing
 
-Node 22.13 or later (CI uses 24).
+Node 22.13 or later; CI uses the version in the repository's `.node-version`.
+The site is an npm workspace of the repository, so it installs from the root:
 
 ```sh
-npm install
-npm run dev        # http://localhost:8080
+npm install        # at the repository's root, for both sites
+npm run dev        # here; http://localhost:8080
 ```
 
 In development the page talks to the API at `http://localhost:8081` and links
 to the account site at `http://localhost:8082`. `npm run dev` at the
-repository's root starts all three.
+repository's root starts all three, once the API is set up as in
+[Run locally](../api/README.md#run-locally).
+
+The commands run here, or from the root with `--workspace main`.
 
 | Command          | What it does                                                  |
 | ---------------- | ------------------------------------------------------------- |

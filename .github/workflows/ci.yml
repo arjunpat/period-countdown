@@ -21,40 +21,34 @@ jobs:
   main:
     name: Main site
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: main
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-          cache-dependency-path: main/package-lock.json
+      # Installs both sites, which are npm workspaces of the repository.
       - run: npm ci
-      - run: npm run check
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - run: npm run check --workspace main
+      - run: npm run lint --workspace main
+      - run: npm test --workspace main
+      - run: npm run build --workspace main
 
   account:
     name: Account site
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: account
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
-          cache-dependency-path: account/package-lock.json
+      # Installs both sites, which are npm workspaces of the repository.
       - run: npm ci
-      - run: npm run check
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      - run: npm run check --workspace account
+      - run: npm run lint --workspace account
+      - run: npm test --workspace account
+      - run: npm run build --workspace account
 
   test:
     name: Test (MySQL ${{ matrix.mysql }})

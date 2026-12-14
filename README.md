@@ -18,3 +18,8 @@ A simple way to keep track of the remaining time in class, at
 
 The Rust crates form one Cargo workspace: `cargo test --workspace` runs every
 test. See [`api/README.md`](api/README.md) to run the server.
+
+The two sites are npm workspaces: `npm install` at the root installs both, and
+`npm run check`, `lint`, `test` and `build` there run in both. `npm run dev`
+starts the server and both sites together, once the server is set up as in
+[Run locally](api/README.md#run-locally).

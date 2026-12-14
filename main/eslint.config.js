@@ -29,6 +29,9 @@ export default defineConfig(
 			'@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
 			// Event handlers such as `onclick={() => open(url)}`.
 			'@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
+			// For SvelteKit's router, which the plugin assumes from Kit being installed (for the
+			// account site, alongside); this site has no router, so its links need no resolving.
+			'svelte/no-navigation-without-resolve': 'off',
 		},
 	},
 	{
