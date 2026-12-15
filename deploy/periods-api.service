@@ -1,6 +1,6 @@
-# The API as a systemd service, run as root from a checkout of the repository
-# in /root/period-countdown. "Deploying" in api/README.md shows how to install
-# and update it.
+# The API as a systemd service, run as root in live/ of the checkout in
+# /root/period-countdown, with the settings in live/.env. deploy/README.md shows
+# how to install and update it.
 #
 #   systemctl status periods-api
 #   journalctl -u periods-api -f
@@ -13,8 +13,8 @@ Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/root/period-countdown/periods-api
-WorkingDirectory=/root/period-countdown
+ExecStart=/root/period-countdown/live/periods-api
+WorkingDirectory=/root/period-countdown/live
 Restart=always
 RestartSec=2
 # The server only reads its own files and makes network connections.

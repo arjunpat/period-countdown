@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Installs a release of periods.io on this server: the API and both sites, or
+# the parts named. Parts already installed from the same commit are skipped.
+# See deploy/README.md.
+#
+#   deploy/install [options] [api] [main] [account]
+#
+#   --release TAG   install this release instead of the latest
+#   --force         install parts even if they're already installed
+#   --dry-run       only show what would be installed
+
+set -euo pipefail
+
+# Everything goes in live/ in the checkout this script is in, which git
+# ignores. PERIODS_RELEASES is for trying the script out with releases from
+# somewhere else.
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+live=$repo/live
+releases=${PERIODS_RELEASES:-https://github.com/arjunpat/period-countdown/releases}
+installed=$live/installed
+main_dir=$live/sites/main
+account_dir=$live/sites/account
+
+die() {
+	echo "install: $*" >&2
+	exit 1
+}
+
+usage() {
+	awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+}
+
+tag=
+force=
+dry_run=
+parts=()
+while [ $# -gt 0 ]; do
+	case $1 in
+	--release)
+		[ $# -ge 2 ] || die "--release needs a tag"
+		tag=$2
+		shift 2
+		;;
+	--force) force=1 && shift ;;
+	--dry-run) dry_run=1 && shift ;;
+	api | main | account) parts+=("$1") && shift ;;
+	-h | --help) usage && exit ;;
+	*) die "unknown argument $1; see --help" ;;
+	esac
+done
+[ ${#parts[@]} -gt 0 ] || parts=(api main account)
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Downloads a file of the release, and checks it against the release's
+# SHA256SUMS once that's downloaded.
+fetch() {
+	local expected actual
+	curl -fsSL --retry 3 -o "$tmp/$1" "$releases/download/$tag/$1" ||
+		die "couldn't download $1 of release $tag"
+	if [ "$1" != SHA256SUMS ]; then
+		expected=$(awk -v file="$1" '$2 == file { print $1 }' "$tmp/SHA256SUMS")
+		actual=$(sha256sum "$tmp/$1" | cut -d ' ' -f 1)
+		[ -n "$expected" ] && [ "$actual" = "$expected" ] ||
+			die "$1 of release $tag doesn't match its SHA256SUMS"
+	fi
+}
+
+# A part's version, the commit it last changed in, as listed in a VERSIONS
+# file or in the record of what's installed.
+version_in() {
+	[ ! -f "$2" ] || awk -v part="$1" '$1 == part { print $2 }' "$2"
+}
+
+# The release a part was installed from.
+installed_from() {
+	[ ! -f "$installed" ] || awk -v part="$1" '$1 == part { print $3 }' "$installed"
+}
+
+record() {
+	mkdir -p "$(dirname "$installed")"
+	{
+		[ ! -f "$installed" ] || grep -v "^$1 " "$installed" || :
+		echo "$1 $2 $tag"
+	} > "$installed.new"
+	mv -f "$installed.new" "$installed"
+}
+
+install_api() {
+	local arch port
+	case $(uname -m) in
+	x86_64 | amd64) arch=x86_64 ;;
+	aarch64 | arm64) arch=aarch64 ;;
+	*) die "releases have no API for $(uname -m)" ;;
+	esac
+	port=$(sed -n 's/^PORT=//p' "$live/.env" 2> /dev/null | tr -d "\"' ")
+	[ -n "$port" ] || die "no PORT in $live/.env"
+	fetch "periods-api-$arch-linux"
+
+	# The running server stays unless the new one passes its check, with this
+	# server's settings, school data and database.
+	install -m 755 "$tmp/periods-api-$arch-linux" "$live/periods-api.new"
+	if ! (cd "$live" && ./periods-api.new check); then
+		rm -f "$live/periods-api.new"
+		die "the new API failed its check; the running one stays"
+	fi
+
+	mv -f "$live/periods-api.new" "$live/periods-api"
+	systemctl restart periods-api
+	answers "$port" || die "the new API isn't answering; see journalctl -u periods-api"
+}
+
+# Whether the API answers on this port within 10 seconds.
+answers() {
+	local _
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		sleep 1
+		if curl -fsS -o /dev/null "http://127.0.0.1:$1/time" 2> /dev/null; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Puts a site's files in place. Each file replaces its old copy in one step (a
+# rename), and pages go last, so a visitor never gets a page whose scripts
+# aren't there yet. Files from earlier versions stay, for pages that browsers
+# still have open or cached.
+install_site() {
+	local part=$1 dir=$2 staging
+	fetch "$part.tar.gz"
+	# Next to the site, so that moving a file out of it is a rename.
+	staging=$(dirname "$dir")/.$(basename "$dir").new
+	rm -rf "$staging"
+	mkdir -p "$staging" "$dir"
+	tar -xzf "$tmp/$part.tar.gz" -C "$staging" --no-same-owner
+	(cd "$staging" && find . -type d) | while IFS= read -r d; do mkdir -p "$dir/$d"; done
+	(cd "$staging" && find . -type f ! -name '*.html') | move "$staging" "$dir"
+	(cd "$staging" && find . -type f -name '*.html') | move "$staging" "$dir"
+	rm -rf "$staging"
+}
+
+move() {
+	while IFS= read -r file; do
+		mv -f "$1/$file" "$2/$file"
+	done
+}
+
+# Files copied out of the repository when the server was set up, which a pull
+# may have changed since.
+check_copies() {
+	local pair from to
+	for pair in \
+		periods-api.service:/etc/systemd/system/periods-api.service \
+		nginx.conf:/etc/nginx/conf.d/periods.io.conf; do
+		from=$repo/deploy/${pair%%:*}
+		to=${pair#*:}
+		if [ -e "$to" ] && ! cmp -s "$from" "$to"; then
+			echo "Note: $to differs from $from; see deploy/README.md."
+		fi
+	done
+}
+
+if [ -z "$tag" ]; then
+	url=$(curl -fsSIL -o /dev/null -w '%{url_effective}' "$releases/latest") ||
+		die "couldn't find the latest release at $releases"
+	case $url in
+	*/releases/tag/*) tag=${url##*/} ;;
+	*) die "there's no latest release at $releases" ;;
+	esac
+fi
+
+fetch SHA256SUMS
+fetch VERSIONS
+
+echo "Release $tag:"
+todo=()
+for part in api main account; do
+	case " ${parts[*]} " in
+	*" $part "*) ;;
+	*) continue ;;
+	esac
+	new=$(version_in "$part" "$tmp/VERSIONS")
+	old=$(version_in "$part" "$installed")
+	[ -n "$new" ] || die "release $tag has no $part"
+	if [ "$new" = "$old" ] && [ -z "$force" ]; then
+		status="installed (from $(installed_from "$part"))"
+	else
+		todo+=("$part")
+		if [ -n "$old" ]; then
+			status="to install, in place of ${old:0:7}"
+		else
+			status="to install"
+		fi
+	fi
+	printf '  %-8s %s  %s\n' "$part" "${new:0:7}" "$status"
+done
+
+if [ -n "$dry_run" ] || [ ${#todo[@]} -eq 0 ]; then
+	check_copies
+	exit
+fi
+
+for part in "${todo[@]}"; do
+	echo "Installing $part..."
+	case $part in
+	api) install_api ;;
+	main) install_site main "$main_dir" ;;
+	account) install_site account "$account_dir" ;;
+	esac
+	record "$part" "$(version_in "$part" "$tmp/VERSIONS")"
+done
+echo "Installed ${todo[*]} from $tag."
+check_copies

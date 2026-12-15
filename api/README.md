@@ -105,54 +105,7 @@ MySQL 5.7, as in production, and 8.0.
 
 ## Deploying
 
-The server runs the API from a checkout of this repository in
-`/root/period-countdown`, which also holds the `periods-api` binary and the
-settings in `.env` (both ignored by git), as the systemd service in
-[`deploy/periods-api.service`](deploy/periods-api.service). The school data is
-the checkout's own `timing-data/data`.
-
-The data and the code are updated separately. The server reads the school data
-when it starts, so a data change needs a pull and a restart. `check` verifies
-the settings, school data and database first:
-
-```sh
-cd /root/period-countdown
-git pull --ff-only && ./periods-api check && systemctl restart periods-api
-```
-
-Code changes are released: every push to `main` that changes the API runs the
-[release workflow](../.github/workflows/release-api.yml), which runs CI, builds
-static Linux binaries (x86_64 and aarch64), checks them against the school data
-and publishes them as a GitHub release. To install the latest:
-
-```sh
-cd /root/period-countdown
-curl -fsSL -o periods-api.new \
-  https://github.com/arjunpat/period-countdown/releases/latest/download/periods-api-x86_64-linux
-chmod +x periods-api.new && ./periods-api.new check \
-  && mv periods-api.new periods-api && systemctl restart periods-api
-```
-
-`check` names the commit a binary was built from. For a specific release, such
-as an earlier one to roll back to, replace `releases/latest/download` with
-`releases/download/<tag>`. When a release changes the format of the school
-data, pull the data first; `check` refuses data the binary can't read.
-
-To set up a new server, clone the repository, put the settings in its `.env`,
-install a release as above, then the service:
-
-```sh
-git clone -b main https://github.com/arjunpat/period-countdown.git /root/period-countdown
-cp /root/period-countdown/api/deploy/periods-api.service /etc/systemd/system/
-systemctl daemon-reload && systemctl enable --now periods-api
-```
-
-If a pull changes `deploy/periods-api.service`, copy it again and run
-`systemctl daemon-reload`.
-
-```sh
-systemctl status periods-api
-journalctl -u periods-api -f       # logs
-```
-
-nginx proxies `https://api.periods.io` to `http://localhost:$PORT`.
+The [release workflow](../.github/workflows/release.yml) builds the API for
+Linux whenever its code changes, and releases it along with the sites; see
+[`deploy/README.md`](../deploy/README.md) for how the server installs a release.
+`periods-api check` names the commit a binary was built from.

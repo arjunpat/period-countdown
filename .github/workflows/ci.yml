@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Run by the API release workflow before it builds.
+  # Run by the release workflow before it builds.
   workflow_call:
 
 jobs:
@@ -17,6 +17,8 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The server's install script, which runs in bash.
+      - run: shellcheck deploy/install
 
   main:
     name: Main site

@@ -74,7 +74,8 @@ loading spinner, which `index.html` shows until the countdown starts.
 
 ## Deploying
 
-`npm run build` writes the site to `dist/`, to be served at periods.io:
+`npm run build` writes the site to `dist/`, which releases carry to the server
+([`deploy/README.md`](../deploy/README.md)), to be served at periods.io:
 
 - `index.html` at `/` and at `/extn` (the extension's popup).
 - `assets/` holds the script and styles, named by their contents: cache them

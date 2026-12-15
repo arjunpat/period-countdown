@@ -1,0 +1,163 @@
+# Builds the API and both sites and publishes them together as a GitHub
+# release, whenever one of them changes on main. A release names the commit
+# each part last changed in, so that a server installs only the parts that
+# changed: see deploy/README.md. School data isn't part of a release: servers
+# read it from a checkout of the repository.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  # Publishes a release even when nothing has changed since the last one.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Releases are published in the order they were pushed.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history, to find when each part last changed.
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The last commit to change what goes into a part, leaving out what
+          # doesn't, such as docs and tests.
+          last_change() { git log -1 --format=%H -- "$@" ':!*.md' ':!*.test.ts'; }
+          {
+            echo "api $(last_change api/src api/schema.sql api/Cargo.toml timing-data/parser/src timing-data/parser/Cargo.toml Cargo.toml Cargo.lock rust-toolchain.toml)"
+            echo "main $(last_change main package.json package-lock.json .node-version)"
+            echo "account $(last_change account package.json package-lock.json .node-version)"
+          } > VERSIONS
+
+          # The latest release's, if it has them.
+          gh release download --pattern VERSIONS --output previous 2> /dev/null || : > previous
+
+          if cmp -s VERSIONS previous && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "Nothing to release: every part is as in the latest release." >> "$GITHUB_STEP_SUMMARY"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="release-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          {
+            echo "Built from ${GITHUB_SHA}."
+            echo
+            echo "| Part | Last changed in | Since the previous release |"
+            echo "| --- | --- | --- |"
+            while read -r part commit; do
+              if grep -qx "$part $commit" previous; then since=unchanged; else since=changed; fi
+              echo "| $part | $commit | $since |"
+            done < VERSIONS
+            echo
+            echo "To install it, see deploy/README.md."
+          } > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: |
+            VERSIONS
+            notes.md
+
+  ci:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  api:
+    name: API (${{ matrix.arch }})
+    needs: ci
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Statically linked, so it runs on any Linux regardless of its C library.
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ env.TARGET }}
+      - run: cargo build --release --locked -p periods-api --target "$TARGET"
+        env:
+          # Shown by `periods-api check` and logged at startup.
+          PERIODS_API_COMMIT: ${{ github.sha }}
+      # The server alone, checked against this commit's school data.
+      - name: Package
+        run: |
+          cp "target/$TARGET/release/periods-api" "periods-api-${{ matrix.arch }}-linux"
+          "./periods-api-${{ matrix.arch }}-linux" check-data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: periods-api-${{ matrix.arch }}
+          path: periods-api-${{ matrix.arch }}-linux
+
+  sites:
+    name: Sites
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Each site's files, owned by whoever installs them.
+      - name: Package
+        run: |
+          tar -C main/dist --owner=0 --group=0 --numeric-owner -czf main.tar.gz .
+          tar -C account/build --owner=0 --group=0 --numeric-owner -czf account.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sites
+          path: |
+            main.tar.gz
+            account.tar.gz
+
+  publish:
+    name: Publish
+    needs: [plan, api, sites]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          assets=(periods-api-x86_64-linux periods-api-aarch64-linux main.tar.gz account.tar.gz VERSIONS)
+          sha256sum "${assets[@]}" > SHA256SUMS
+          gh release create "$TAG" "${assets[@]}" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file notes.md

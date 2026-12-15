@@ -78,7 +78,8 @@ buttons that pages share.
 
 ## Deploying
 
-`npm run build` writes the site to `build/`, to be served at
+`npm run build` writes the site to `build/`, which releases carry to the
+server ([`deploy/README.md`](../deploy/README.md)), to be served at
 account.periods.io:
 
 - `index.html` for every path that isn't a file: the page routes itself, and
