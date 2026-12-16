@@ -57,9 +57,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Production runs 5.7, whose defaults (latin1 tables, strict mode)
-        # the tests also cover; 8.0 for newer servers.
-        mysql: ["5.7", "8.0"]
+        # Production's tables were made on 5.7, whose defaults (latin1
+        # tables, strict mode) the tests also cover; its new server runs 8.4.
+        mysql: ["5.7", "8.4"]
     runs-on: ubuntu-latest
     services:
       # The API's tests each create a database on this server.

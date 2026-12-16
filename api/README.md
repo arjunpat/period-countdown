@@ -101,7 +101,8 @@ DATABASE_URL=mysql://root@localhost:3306/periods_test cargo test --workspace
 The `/v4` tests (`tests/v4.rs`) create a fresh database for each test on the
 MySQL server in `DATABASE_URL`, whose database (here `periods_test`) must
 exist; Google sign-in is replaced by a stand-in server. CI runs them against
-MySQL 5.7, as in production, and 8.0.
+MySQL 5.7, where production's tables were made, and 8.4, which its new server
+runs.
 
 ## Deploying
 
