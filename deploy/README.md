@@ -1,7 +1,8 @@
 # Deploying
 
-periods.io runs on one server, from a checkout of this repository in
-`/root/period-countdown`. Everything there that isn't in git is in `live/`:
+periods.io runs on one server, alongside Talespin (set up from its own
+repository), from a checkout of this repository in `/root/period-countdown`.
+Everything there that isn't in git is in `live/`:
 
 ```text
 live/
@@ -50,21 +51,59 @@ Logs: `journalctl -u periods-api -f`
 
 ## Setting up a server
 
-With nginx (running as root, to read the checkout) and certbot installed:
+Debian 13 with 512 MB of memory is enough, given 1 GB of swap:
 
 ```sh
+fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+echo 'vm.swappiness = 10' > /etc/sysctl.d/90-swap.conf && sysctl --system
+apt install git nginx certbot python3-certbot-nginx acl
 git clone -b main https://github.com/arjunpat/period-countdown.git /root/period-countdown
 cd /root/period-countdown
+```
+
+MySQL 8.4 comes from Oracle's repository (its signing key expires in October
+of 2027). Its defaults need more memory than the server has, so `mysql.cnf`
+goes in first:
+
+```sh
+curl -fsSL https://repo.mysql.com/RPM-GPG-KEY-mysql-2025 -o /usr/share/keyrings/mysql.asc
+printf '%s\n' 'Types: deb' 'URIs: https://repo.mysql.com/apt/debian' 'Suites: trixie' \
+  'Components: mysql-8.4-lts' 'Signed-By: /usr/share/keyrings/mysql.asc' \
+  > /etc/apt/sources.list.d/mysql.sources
+mkdir -p /etc/mysql/mysql.conf.d && cp deploy/mysql.cnf /etc/mysql/mysql.conf.d/periods.cnf
+apt update && apt install mysql-server
+# Its security updates install themselves, like Debian's.
+echo 'Unattended-Upgrade::Origins-Pattern { "origin=MySQL"; };' \
+  > /etc/apt/apt.conf.d/52unattended-upgrades-mysql
+```
+
+Then the API's database user (or load a copy of the old server's database
+first) and the API:
+
+```sh
+mysql -e "CREATE USER 'periods'@'127.0.0.1' IDENTIFIED BY '<password>';
+  GRANT ALL ON periods_io.* TO 'periods'@'127.0.0.1'"
 mkdir live && cp api/.env.example live/.env   # fill in, with TIMING_DATA_DIR=../timing-data/data
 cp deploy/periods-api.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable periods-api
 deploy/install
 ```
 
-Then get certificates for periods.io, account.periods.io and api.periods.io
-with certbot, copy `nginx.conf` to `/etc/nginx/conf.d/periods.io.conf`, and
-run `nginx -t && systemctl reload nginx`.
+Last, nginx, which runs as www-data and reads the sites through an ACL.
+Without Debian's default site, plain-HTTP requests for other names go to
+periods.io:
 
-The service and nginx files on the server are copies: when a pull changes
-one, copy it again and reload (`systemctl daemon-reload`, or
-`systemctl reload nginx`). `install` warns when they differ.
+```sh
+rm /etc/nginx/sites-enabled/default
+setfacl -m u:www-data:x /root /root/period-countdown /root/period-countdown/live
+cp deploy/nginx.conf /etc/nginx/conf.d/periods.io.conf
+```
+
+Get certificates for periods.io, account.periods.io and api.periods.io with
+certbot, and run `nginx -t && systemctl reload nginx`.
+
+The service, nginx and MySQL files on the server are copies: when a pull
+changes one, copy it again and reload (`systemctl daemon-reload`,
+`systemctl reload nginx`, or `systemctl restart mysql`). `install` warns when
+they differ.

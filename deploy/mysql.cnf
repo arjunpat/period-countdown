@@ -1,0 +1,31 @@
+# MySQL 8.4's settings for a server with 512 MB of memory (and 1 GB of swap).
+# On the server this is /etc/mysql/mysql.conf.d/periods.cnf, put there before
+# MySQL is installed: its defaults need more memory than that. See
+# deploy/README.md.
+
+[mysqld]
+# Only the API, on the same server, connects, with at most 10 connections.
+bind_address = 127.0.0.1
+skip_name_resolve = ON
+host_cache_size = 0
+max_connections = 30
+
+# InnoDB's cache. Requests read only recent rows; the admin reports read whole
+# tables, which are bigger than any cache that fits, from disk.
+innodb_buffer_pool_size = 128M
+innodb_log_buffer_size = 8M
+
+# Temporary tables for the admin reports' GROUP BYs: 16 MB each in memory,
+# then on disk.
+temptable_max_ram = 16M
+temptable_max_mmap = 0
+tmp_table_size = 16M
+
+# Smaller than the defaults, for features the API doesn't use.
+performance_schema = OFF
+disable_log_bin
+mysqlx = OFF
+key_buffer_size = 1M
+table_open_cache = 200
+table_definition_cache = 400
+thread_cache_size = 4
