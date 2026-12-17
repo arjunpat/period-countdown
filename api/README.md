@@ -88,9 +88,9 @@ changed. Its TODOs list known problems with the schema. `periods-api check`
 reports tables whose columns don't match it.
 
 Values that don't fit their columns are cut to fit (text) or stored as `NULL`
-(numbers), rather than refused. Text the tables' character set can't hold is
-refused, though: MySQL 5.7 creates tables in latin1 (see the TODO in
-`schema.sql`).
+(numbers), rather than refused. The tables are utf8mb4, so they hold any text.
+Tables made in latin1, as production's were on MySQL 5.7, need
+`migrate-utf8mb4.sql` once, with the API stopped.
 
 ## Tests
 

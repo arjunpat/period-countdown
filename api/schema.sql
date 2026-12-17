@@ -2,16 +2,14 @@
 -- existing tables are never altered, so changes need a manual migration.
 -- `periods-api check` reports tables that don't match this file.
 --
--- Times are milliseconds since the Unix epoch.
+-- Times are milliseconds since the Unix epoch. Text is utf8mb4, which holds
+-- any text, emoji included. Tables made before this file named it have the
+-- server's default instead (latin1 on MySQL 5.7, where production's were
+-- made); migrate-utf8mb4.sql converts them.
 --
 -- TODO: `hits` and `events` use `time` as their primary key, so two rows
 -- written in the same millisecond would collide. The server gives each row
 -- a distinct time; an AUTO_INCREMENT id would remove the need.
--- TODO: the tables name no character set, so they get the server's default:
--- latin1 on MySQL 5.7, where production's tables were created. latin1 holds
--- Western European text only, so a name, period or error report in another
--- alphabet or with emoji can't be stored, and that request fails. (JSON
--- columns are always utf8mb4.) Converting the tables to utf8mb4 fixes this.
 -- TODO: `errors.db_id` is a SMALLINT, so the table holds at most 65,535 rows;
 -- after that every insert fails. It should be an INT or BIGINT.
 -- TODO: `hits.device_id` has no index, so `/v4/thanks-again` scans the table.
@@ -26,7 +24,7 @@ CREATE TABLE IF NOT EXISTS devices (
 	user_agent TINYTEXT,
 	registered_to VARCHAR(100),
 	time_registered BIGINT UNSIGNED
-);
+) DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS users (
 	email VARCHAR(100) PRIMARY KEY,
 	time BIGINT UNSIGNED,
@@ -37,7 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
 	theme TINYINT UNSIGNED,
 	period_names JSON,
 	rooms JSON
-);
+) DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS hits (
 	time BIGINT UNSIGNED PRIMARY KEY,
 	device_id VARCHAR(30),
@@ -56,7 +54,7 @@ CREATE TABLE IF NOT EXISTS hits (
 	ttfb SMALLINT UNSIGNED,
 	user_theme TINYINT UNSIGNED,
 	user_period VARCHAR(40)
-);
+) DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS events (
 	time BIGINT UNSIGNED PRIMARY KEY,
 	email VARCHAR(100),
@@ -65,10 +63,10 @@ CREATE TABLE IF NOT EXISTS events (
 	INDEX(email),
 	INDEX(event),
 	INDEX(item_id)
-);
+) DEFAULT CHARSET=utf8mb4;
 CREATE TABLE IF NOT EXISTS errors (
 	db_id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 	time BIGINT UNSIGNED,
 	device_id VARCHAR(30),
 	error TEXT
-);
+) DEFAULT CHARSET=utf8mb4;

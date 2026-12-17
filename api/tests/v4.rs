@@ -208,17 +208,11 @@ async fn long_device_descriptions_are_cut_to_fit(pool: MySqlPool) {
     );
 }
 
-/// Text is stored in the tables' character set: latin1 on MySQL 5.7, where
-/// production's tables were created, which holds Western European text
-/// (including ’ and €); utf8mb4 on later versions, which holds everything.
-/// JSON columns are always utf8mb4. See the character set TODO in schema.sql.
+/// Text in any alphabet, and emoji, is kept as sent: the tables are utf8mb4,
+/// as JSON columns always are.
 #[sqlx::test]
-async fn text_is_kept_in_the_tables_character_set(pool: MySqlPool) {
+async fn text_in_any_alphabet_is_kept(pool: MySqlPool) {
     let (app, pool) = setup(pool).await;
-    let charset: String = sqlx::query_scalar("SELECT @@character_set_database")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
     let text = |sql: &'static str| {
         let pool = pool.clone();
         async move {
@@ -257,7 +251,7 @@ async fn text_is_kept_in_the_tables_character_set(pool: MySqlPool) {
     let account = browser.get("/v4/account").await.json();
     assert_eq!(account["data"]["period_names"]["Period 1"], "数学 📐");
 
-    // Other alphabets and emoji, where the tables can hold them.
+    // Other alphabets and emoji.
     let mut init = init_body();
     init["user_agent"] = json!("Mozilla/5.0 (日本語)");
     let mut view = page_view();
@@ -277,10 +271,6 @@ async fn text_is_kept_in_the_tables_character_set(pool: MySqlPool) {
             .await
             .body,
     ];
-    if charset == "latin1" {
-        assert_eq!(responses, [(); 4].map(|()| error("server_error")));
-        return;
-    }
     assert_eq!(responses, [(); 4].map(|()| OK.to_owned()));
     assert_eq!(
         text("SELECT user_agent FROM devices ORDER BY time DESC LIMIT 1").await,
@@ -864,4 +854,131 @@ async fn schema_check_matches_schema_sql(pool: MySqlPool) {
             "users.rooms is missing"
         ]
     );
+}
+
+/// The tables production had before `migrate-utf8mb4.sql`.
+const LATIN1_TABLES: &str = include_str!("support/latin1_tables.sql");
+const UTF8MB4_MIGRATION: &str = include_str!("../migrate-utf8mb4.sql");
+const TABLES: [&str; 5] = ["devices", "users", "hits", "events", "errors"];
+
+/// Each table's `SHOW CREATE TABLE`, without its next `AUTO_INCREMENT` value.
+async fn table_definitions(pool: &MySqlPool) -> Vec<String> {
+    let mut definitions = Vec::new();
+    for table in TABLES {
+        let (_, definition): (String, String) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("SHOW CREATE TABLE {table}")))
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        definitions.push(match definition.split_once(" AUTO_INCREMENT=") {
+            Some((before, after)) => {
+                before.to_owned() + after.trim_start_matches(|c: char| c.is_ascii_digit())
+            }
+            None => definition,
+        });
+    }
+    definitions
+}
+
+/// Every row of every table as JSON text, which reads latin1 and utf8mb4
+/// alike.
+async fn all_rows(pool: &MySqlPool) -> Vec<String> {
+    let mut rows = Vec::new();
+    for table in TABLES {
+        let columns: Vec<String> = sqlx::query_scalar(
+            "SELECT CAST(COLUMN_NAME AS CHAR) FROM information_schema.COLUMNS \
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION",
+        )
+        .bind(table)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        let columns = columns
+            .iter()
+            .map(|column| format!("`{column}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!("SELECT CAST(JSON_ARRAY({columns}) AS CHAR) FROM {table} ORDER BY 1");
+        let table_rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        rows.extend(table_rows.into_iter().map(|row| format!("{table} {row}")));
+    }
+    rows
+}
+
+/// `migrate-utf8mb4.sql` turns production's latin1 tables into the ones
+/// `schema.sql` makes, keeping every value.
+#[sqlx::test]
+async fn utf8mb4_migration_makes_production_tables_like_schema_sql(pool: MySqlPool) {
+    // The tables schema.sql makes, even where the database's default is latin1.
+    let database: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER DATABASE `{database}` CHARACTER SET latin1"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    connect(&pool).await.create_schema().await.unwrap();
+    let schema_sql_tables = table_definitions(&pool).await;
+    assert!(
+        schema_sql_tables
+            .iter()
+            .all(|table| table.contains("CHARSET=utf8mb4")),
+        "{schema_sql_tables:?}"
+    );
+    sqlx::query("DROP TABLE devices, users, hits, events, errors")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Production's tables, which take Western European text...
+    sqlx::raw_sql(LATIN1_TABLES).execute(&pool).await.unwrap();
+    let (app, pool) = setup(pool).await;
+    let mut browser = Browser::new(&app);
+    let mut init = init_body();
+    init["user_agent"] = json!("Mozilla/5.0 (Zoë’s “Chromebook” – €5)");
+    assert_eq!(
+        browser.post("/v4/init", &init).await.json()["success"],
+        true
+    );
+    let login = json!({"google_token": "accented:zoe@example.com"});
+    assert_eq!(browser.post("/v4/login", &login).await.body, OK);
+    let mut view = page_view();
+    view["user_period"] = json!("Período 1 – Álgebra");
+    assert_eq!(browser.post("/v4/thanks", &view).await.body, OK);
+    let report = json!({"message": "café €5 – naïve"});
+    assert_eq!(browser.post("/v4/error", &report).await.body, OK);
+    // ...but not other alphabets or emoji.
+    view["user_period"] = json!("数学 📐");
+    assert_eq!(
+        browser.post("/v4/thanks", &view).await.body,
+        error("server_error")
+    );
+    let rows = all_rows(&pool).await;
+    assert!(rows.iter().any(|row| row.contains("O’Brien")), "{rows:?}");
+
+    sqlx::raw_sql(UTF8MB4_MIGRATION)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(table_definitions(&pool).await, schema_sql_tables);
+    assert_eq!(all_rows(&pool).await, rows);
+    let db = connect(&pool).await;
+    assert_eq!(db.schema_problems().await.unwrap(), Vec::<String>::new());
+
+    // Restarted, as the migration says (its connections from before would
+    // still convert to latin1 in statements they prepared), the API keeps
+    // any text.
+    browser.router = setup(pool).await.0;
+    assert_eq!(browser.post("/v4/thanks", &view).await.body, OK);
+    let login = json!({"google_token": "worldwide:wei@example.com"});
+    assert_eq!(browser.post("/v4/login", &login).await.body, OK);
+    let account = browser.get("/v4/account").await.json();
+    assert_eq!(account["data"]["first_name"], WORLDWIDE_NAME.0);
+    assert_eq!(account["data"]["last_name"], WORLDWIDE_NAME.1);
 }
