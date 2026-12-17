@@ -968,6 +968,14 @@ async fn utf8mb4_migration_makes_production_tables_like_schema_sql(pool: MySqlPo
         .unwrap();
     assert_eq!(table_definitions(&pool).await, schema_sql_tables);
     assert_eq!(all_rows(&pool).await, rows);
+    let default: String = sqlx::query_scalar(
+        "SELECT CAST(DEFAULT_CHARACTER_SET_NAME AS CHAR) FROM information_schema.SCHEMATA \
+         WHERE SCHEMA_NAME = DATABASE()",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(default, "utf8mb4");
     let db = connect(&pool).await;
     assert_eq!(db.schema_problems().await.unwrap(), Vec::<String>::new());
 

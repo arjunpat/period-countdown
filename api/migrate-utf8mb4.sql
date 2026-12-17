@@ -2,7 +2,7 @@
 -- server's default: latin1 on MySQL 5.7, where production's were made. latin1
 -- holds Western European text only; utf8mb4 holds any text, emoji included.
 -- Text keeps its meaning; only its bytes change. Afterwards the tables are
--- the ones schema.sql makes.
+-- the ones schema.sql makes, and the database's default is utf8mb4 too.
 --
 -- Each text column is restated as it is, so it takes the table's new
 -- character set and keeps its type. (CONVERT TO CHARACTER SET would make
@@ -63,3 +63,7 @@ ALTER TABLE events
 	MODIFY email VARCHAR(100),
 	MODIFY event VARCHAR(30),
 	MODIFY item_id VARCHAR(30);
+
+-- The default for tables made without naming a character set, in the
+-- database mysql was given.
+ALTER DATABASE CHARACTER SET utf8mb4;
