@@ -27,7 +27,7 @@ jobs:
       release: ${{ steps.plan.outputs.release }}
       tag: ${{ steps.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The whole history, to find when each part last changed.
           fetch-depth: 0
@@ -70,7 +70,7 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - if: steps.plan.outputs.release == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plan
           path: |
@@ -97,9 +97,9 @@ jobs:
       # Statically linked, so it runs on any Linux regardless of its C library.
       TARGET: ${{ matrix.arch }}-unknown-linux-musl
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           target: ${{ env.TARGET }}
       - run: cargo build --release --locked -p periods-api --target "$TARGET"
@@ -111,7 +111,7 @@ jobs:
         run: |
           cp "target/$TARGET/release/periods-api" "periods-api-${{ matrix.arch }}-linux"
           "./periods-api-${{ matrix.arch }}-linux" check-data
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: periods-api-${{ matrix.arch }}
           path: periods-api-${{ matrix.arch }}-linux
@@ -121,8 +121,8 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -133,7 +133,7 @@ jobs:
         run: |
           tar -C main/dist --owner=0 --group=0 --numeric-owner -czf main.tar.gz .
           tar -C account/build --owner=0 --group=0 --numeric-owner -czf account.tar.gz .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sites
           path: |
@@ -148,7 +148,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
       - name: Create release
