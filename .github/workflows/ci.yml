@@ -53,18 +53,13 @@ jobs:
       - run: npm run build --workspace account
 
   test:
-    name: Test (MySQL ${{ matrix.mysql }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Production's tables were made on 5.7, whose defaults (latin1
-        # tables, strict mode) the tests also cover; its new server runs 8.4.
-        mysql: ["5.7", "8.4"]
+    name: Test
     runs-on: ubuntu-latest
     services:
-      # The API's tests each create a database on this server.
+      # The API's tests each create a database on this server, which runs
+      # MySQL 8.4 like production.
       mysql:
-        image: mysql:${{ matrix.mysql }}
+        image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: periods_test

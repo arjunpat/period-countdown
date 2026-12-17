@@ -40,8 +40,8 @@ Each handler's doc comment describes its request and responses.
 
 ## Run locally
 
-You need MySQL 5.7 or later (for example `brew install mysql@8.4 && brew
-services start mysql@8.4`) with an empty database:
+You need MySQL 8.4, as on the server (for example `brew install mysql@8.4 &&
+brew services start mysql@8.4`), with an empty database:
 
 ```sh
 mysql -u root -e "CREATE DATABASE periods_io"
@@ -101,8 +101,7 @@ DATABASE_URL=mysql://root@localhost:3306/periods_test cargo test --workspace
 The `/v4` tests (`tests/v4.rs`) create a fresh database for each test on the
 MySQL server in `DATABASE_URL`, whose database (here `periods_test`) must
 exist; Google sign-in is replaced by a stand-in server. CI runs them against
-MySQL 5.7, where production's tables were made, and 8.4, which its new server
-runs.
+MySQL 8.4, as on the server.
 
 ## Deploying
 
